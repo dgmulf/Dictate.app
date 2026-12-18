@@ -230,8 +230,9 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
 
         guard useContext else { return }
         let ocr = defaults.bool(forKey: "useOCR") && CGPreflightScreenCaptureAccess()
+        let selections = defaults.bool(forKey: "useBackgroundSelections")
         context = Task { [weak self] in
-            await WindowContext.extract(pid: pid, ocr: ocr) { [weak self] addition, warning in
+            await WindowContext.extract(pid: pid, ocr: ocr, includeSelections: selections) { [weak self] addition, warning in
                 guard let self, self.current == id, self.state != .finishing else { return }
                 if let warning { self.info = warning }
                 guard let addition else { return }

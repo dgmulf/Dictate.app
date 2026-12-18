@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("microphone") private var microphone = ""
     @AppStorage("useContext") private var context = true
     @AppStorage("useOCR") private var ocr = true
+    @AppStorage("useBackgroundSelections") private var selections = false
     @AppStorage("automaticTurns") private var automatic = false
     @AppStorage("noVerbatim") private var noVerbatim = false
     @State private var devices = [AVCaptureDevice]()
@@ -73,11 +74,12 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Extract keyterms from Accessibility", isOn: $context)
+                    Toggle("Include selected text in other apps", isOn: $selections).disabled(!context)
                     Toggle("Also recognize text with on-device OCR", isOn: $ocr).disabled(!context)
                 } header: {
                     Text("Window context")
                 } footer: {
-                    Text("Microphone audio and selected terms from the starting window go to ElevenLabs. Screenshots stay on this Mac. Keyterms cost extra.")
+                    Text("ElevenLabs receives audio and keyterms from the starting window and, if enabled, selections in other apps. Screenshots stay on this Mac. Keyterms cost extra.")
                 }.disabled(app.state != .idle)
 
                 Section {

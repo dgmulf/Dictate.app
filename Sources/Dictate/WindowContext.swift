@@ -44,6 +44,14 @@ enum Accessibility {
         return element(app, kAXFocusedUIElementAttribute)
     }
 
+    static func selectedText(_ pid: pid_t) -> String? {
+        guard let field = focused(pid) else { return nil }
+        AXUIElementSetMessagingTimeout(field, 0.05)
+        guard !secure(field) else { return nil }
+        // Never fall back to the field value or clipboard in another app.
+        return value(field, kAXSelectedTextAttribute) as? String
+    }
+
     static func strings(in element: AXUIElement) -> [String] {
         var parts = [String]()
         var keys = [kAXTitleAttribute, kAXDescriptionAttribute]
@@ -171,7 +179,25 @@ struct WindowContext {
         return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    static func extract(pid: pid_t, ocr: Bool, deliver: @escaping @MainActor (Keyterms?, String?) -> Void) async {
+    static func selectionTerms(in pids: [pid_t], excluding target: pid_t,
+                               read: (pid_t) -> String? = Accessibility.selectedText) -> Keyterms {
+        let deadline = ContinuousClock.now + .milliseconds(600)
+        var selections = [String]()
+        for pid in pids where pid > 0 && pid != target && pid != getpid() {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
+            if let text = read(pid), !text.isEmpty {
+                selections.append(String(text.prefix(8000)))
+            }
+        }
+        var terms = Keyterms()
+        if !selections.isEmpty && !Task.isCancelled {
+            terms.add(selections.joined(separator: "\n"))
+        }
+        return terms
+    }
+
+    static func extract(pid: pid_t, ocr: Bool, includeSelections: Bool,
+                        deliver: @escaping @MainActor (Keyterms?, String?) -> Void) async {
         let target = WindowContext(pid: pid, ocr: ocr)
         guard !Task.isCancelled else { return }
         if let title = target.title, !title.isEmpty {
@@ -180,6 +206,17 @@ struct WindowContext {
             await deliver(initial, nil)
         }
         await withTaskGroup(of: Void.self) { group in
+            if includeSelections {
+                group.addTask {
+                    let pids = await MainActor.run {
+                        NSWorkspace.shared.runningApplications
+                            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
+                            .map(\.processIdentifier)
+                    }
+                    let terms = selectionTerms(in: pids, excluding: pid)
+                    if !Task.isCancelled { await deliver(terms, nil) }
+                }
+            }
             group.addTask {
                 var terms = Keyterms()
                 terms.add(target.readText())

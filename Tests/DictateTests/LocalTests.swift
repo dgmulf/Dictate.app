@@ -32,6 +32,19 @@ final class LocalTests: XCTestCase {
         XCTAssertEqual(PasteQueue.formatted("你好", continuing: true), "你好")
     }
 
+    func testBackgroundSelections() {
+        let target = getpid() + 1
+        var queried = [pid_t]()
+        let terms = WindowContext.selectionTerms(in: [getpid(), target, target+1, target+2, target+3],
+                                                 excluding: target) { pid in
+            queried.append(pid)
+            if pid == target+1 { return nil }
+            return pid == target+2 ? "API_KEY=HiddenValue" : "SwiftKit"
+        }
+        XCTAssertEqual(queried, [target+1, target+2, target+3])
+        XCTAssertEqual(terms.list, ["SwiftKit"])
+    }
+
     func testCumulativeWindowTerms() {
         var ax = Keyterms()
         ax.add("Project\nElevenLabs\nWebSocket\nAPI_KEY=UltraSensitive\nsk-NotForUpload\nSave")
