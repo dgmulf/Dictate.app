@@ -83,8 +83,9 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         let warning = !info.isEmpty || !shortcutOK
         let icon = active ? (state == .finishing ? "ellipsis.circle" : "record.circle.fill") :
             (warning ? "exclamationmark.triangle" : "waveform")
-        button.image = NSImage(systemSymbolName: icon, accessibilityDescription: "Dictate: " + state.rawValue)
-        button.contentTintColor = active ? .systemRed : nil
+        let symbol = NSImage(systemSymbolName: icon, accessibilityDescription: "Dictate: " + state.rawValue)
+        symbol?.isTemplate = true
+        button.image = symbol
         let seconds = Int(Date().timeIntervalSince(started))
         button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         button.title = active ? String(format: " %d:%02d", seconds / 60, seconds % 60) : ""

@@ -8,7 +8,7 @@ Copy `Dictate.app` to Applications and open it. Paste just the ElevenLabs API ke
 
 Allow Microphone and Accessibility. Allow Screen Recording for OCR, then quit and reopen if requested. Select the input device and shortcut in Settings. If Option-Space is already assigned to another app, release it there or select another combination.
 
-Close Settings, focus an editable field, and press Option-Space. The red menu bar timer indicates an active session. By default, Dictate waits until you stop to paste once. Enable “Paste each turn automatically” in Settings to restore automatic turn prediction. Escape stops the session and discards unpasted speech without undoing earlier pastes. Press Option-Space again to stop the microphone and send the last buffered audio with a manual commit. Keep the target focused until the timer disappears. Secure fields and apps that block synthetic paste may not work.
+Close Settings, focus an editable field, and press Option-Space. The menu bar timer indicates an active session. By default, Dictate waits until you stop to paste once. Enable “Paste each turn automatically” in Settings to restore automatic turn prediction. Escape stops the session and discards unpasted speech without undoing earlier pastes. Press Option-Space again to stop the microphone and send the last buffered audio with a manual commit. Keep the target focused until the timer disappears. Secure fields and apps that block synthetic paste may not work.
 
 ## Keyterm Monitor
 
