@@ -102,20 +102,19 @@ final class PasteQueue {
     }
 
     func paste(_ text: String) {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+        guard let (pid, field) = Accessibility.currentTarget(),
               pid != getpid(), !IsSecureEventInputEnabled() else {
             return failure("Paste skipped: focus a non-secure text field.")
         }
-        items.append(Paste(text: text, pid: pid, field: Accessibility.focused(pid)))
+        items.append(Paste(text: text, pid: pid, field: field))
         next()
     }
 
     private func next() {
         guard !busy, !items.isEmpty else { return }
         let item = items.removeFirst()
-        let focused = Accessibility.focused(item.pid)
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == item.pid,
+              let (pid, focused) = Accessibility.currentTarget(), pid == item.pid,
               item.field == focused, focused.map({ !Accessibility.secure($0) }) ?? true,
               let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
               let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else {

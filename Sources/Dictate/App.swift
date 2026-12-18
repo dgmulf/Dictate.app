@@ -168,9 +168,9 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             showSettings()
             return
         }
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+        guard let (pid, field) = Accessibility.currentTarget(),
               pid != getpid(), !IsSecureEventInputEnabled(),
-              Accessibility.focused(pid).map({ !Accessibility.secure($0) }) ?? true else {
+              field.map({ !Accessibility.secure($0) }) ?? true else {
             info = "Focus a non-secure text field first."
             NSSound.beep()
             return

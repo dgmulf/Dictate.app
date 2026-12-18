@@ -3,6 +3,13 @@ import XCTest
 @testable import Dictate
 
 final class LocalTests: XCTestCase {
+    func testFocusedPanelOverridesFrontmostApp() throws {
+        let panel = AXUIElementCreateApplication(getpid())
+        let target = try XCTUnwrap(Accessibility.target(field: panel, frontmost: getpid() + 1))
+        XCTAssertEqual(target.pid, getpid())
+        XCTAssertEqual(target.field, panel)
+    }
+
     func testMicrophoneChunksAreLossless() {
         var buffer = PCMBuffer()
         var packets = [Data]()

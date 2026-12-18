@@ -19,6 +19,25 @@ enum Accessibility {
         value(item, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole
     }
 
+    @MainActor
+    static func currentTarget() -> (pid: pid_t, field: AXUIElement?)? {
+        // Nonactivating panels like Raycast search can own keyboard focus
+        // while the previous application is still frontmost.
+        let system = AXUIElementCreateSystemWide()
+        return target(field: element(system, kAXFocusedUIElementAttribute),
+                      frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+    }
+
+    static func target(field: AXUIElement?, frontmost: pid_t?) -> (pid: pid_t, field: AXUIElement?)? {
+        if let field {
+            var pid: pid_t = 0
+            guard AXUIElementGetPid(field, &pid) == .success, pid > 0 else { return nil }
+            return (pid, field)
+        }
+        guard let pid = frontmost else { return nil }
+        return (pid, focused(pid))
+    }
+
     static func focused(_ pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.08)
