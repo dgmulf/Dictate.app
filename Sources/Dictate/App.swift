@@ -41,6 +41,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     @Published private(set) var accepted = [String]()
     @Published private(set) var proposed = [String]()
     @Published private(set) var lateTerms = false
+    private let muffle = Muffle()
     private var mic: Microphone?
     private var scribe: Scribe?
     private var context: Task<Void, Never>?
@@ -114,6 +115,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     }
 
     @objc private func cancelTurn() {
+        muffle.stop()
         scribe?.cancel()
     }
 
@@ -132,6 +134,10 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             monitor = panel
         }
         monitor?.orderFrontRegardless()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        muffle.shutdown()
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
@@ -154,6 +160,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         switch state {
         case .starting, .listening:
             state = .finishing
+            muffle.stop()
             context?.cancel()
             mic?.stop()
         case .finishing: break
@@ -225,6 +232,12 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             }
         }
         mic = recorder
+        if defaults.bool(forKey: "muffle"), #available(macOS 14.2, *) {
+            muffle.start { [weak self] message in
+                guard let self, self.current == id, self.state != .finishing else { return }
+                self.info = message
+            }
+        }
         recorder.start(deviceID: UserDefaults.standard.string(forKey: "microphone") ?? "")
         client.start(waitForTerms: useContext && !automatic)
 
@@ -249,6 +262,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     }
 
     private func end(_ error: String?) {
+        muffle.stop()
         current = UUID()
         _ = hotKey.watchEscape(false)
         timer?.invalidate()

@@ -22,6 +22,8 @@
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Dictate filters playback locally to keep bass audible during dictation. System audio is never saved or sent to ElevenLabs.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Dictate streams your microphone to ElevenLabs during dictation. Press the shortcut again to stop.</string>
     <key>NSScreenCaptureUsageDescription</key>

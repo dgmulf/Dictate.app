@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var app: DictateApp
+    @AppStorage("muffle") private var muffle = false
     @AppStorage("microphone") private var microphone = ""
     @AppStorage("useContext") private var context = true
     @AppStorage("useOCR") private var ocr = true
@@ -62,6 +63,13 @@ struct SettingsView: View {
                     Picker("Dictation shortcut", selection: $app.shortcut) {
                         ForEach(Shortcut.allCases, id: \.rawValue) { Text($0.label).tag($0) }
                     }
+                    if #available(macOS 14.2, *) {
+                        Toggle("Muffle playback while dictating", isOn: $muffle)
+                        if muffle {
+                            Text("Keeps the bass and beat. If filtering is unavailable, Dictate lowers the volume when possible.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Toggle("Paste each turn automatically", isOn: $automatic)
                     Toggle("Remove filler words and false starts", isOn: $noVerbatim)
                     if !app.shortcutOK {
@@ -100,6 +108,9 @@ struct SettingsView: View {
                             privacy("Accessibility")
                         }
                         refresh()
+                    }
+                    if muffle {
+                        Button("System Audio Recording · Muffle…") { privacy("ScreenCapture") }
                     }
                     if context && ocr {
                         permission("Screen Recording · OCR", granted: screenAccess) {
