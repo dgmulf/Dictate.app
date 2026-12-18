@@ -20,26 +20,56 @@ struct BassFilter {
 }
 
 final class Muffle {
-    private let queue = DispatchQueue(label: "Dictate.Muffle")
+    // Only this queue owns the graph. A prepared graph has no running IO.
+    private let queue = DispatchQueue(label: "Dictate.Muffle", qos: .userInitiated)
+    private var graph: PlaybackGraph?
     private var restore: (() -> Void)?
+
+    @available(macOS 14.2, *)
+    func prepare() {
+        queue.async { [self] in
+            guard restore == nil, let route = OutputRoute.current() else { return }
+            prepare(route)
+        }
+    }
+
+    @available(macOS 14.2, *)
+    private func prepare(_ route: OutputRoute) {
+        if graph?.route != route {
+            graph = nil
+            graph = install(on: route)
+        }
+    }
 
     @available(macOS 14.2, *)
     func start(warning: @escaping @MainActor (String) -> Void) {
         queue.async { [self] in
-            guard restore == nil else { return }
-            var output: AudioDeviceID = 0
-            guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &output),
-                  output != 0 else { return }
-            if let cleanup = install(on: output) {
-                restore = cleanup
-            } else {
-                restore = lower(output)
-                let status = restore == nil ? "Playback unchanged." : "Volume lowered."
-                DispatchQueue.main.async {
-                    warning("Muffle unavailable. \(status) Check System Audio Recording permission.")
-                }
+            guard restore == nil, let route = OutputRoute.current() else { return }
+            let reused = graph?.route == route
+            prepare(route)
+            if activate() { return }
+            // A stopped aggregate can become invalid after sleep or a device reset.
+            if reused {
+                prepare(route)
+                if activate() { return }
+            }
+            restore = lower(route.device)
+            let status = restore == nil ? "Playback unchanged." : "Volume lowered."
+            DispatchQueue.main.async {
+                warning("Muffle unavailable. \(status) Check System Audio Recording permission.")
             }
         }
+    }
+
+    private func activate() -> Bool {
+        guard let graph, graph.start() else {
+            self.graph = nil
+            return false
+        }
+        restore = { [weak self] in
+            if !graph.stop() { self?.graph = nil }
+        }
+        return true
     }
 
     func stop() {
@@ -49,10 +79,46 @@ final class Muffle {
         }
     }
 
-    func shutdown() {
+    func discard() {
         stop()
+        queue.async { [self] in graph = nil }
+    }
+
+    func shutdown() {
+        discard()
         queue.sync {}
     }
+}
+
+private struct OutputRoute: Equatable {
+    let device: AudioDeviceID
+    let rate: Double
+
+    static func current() -> Self? {
+        var output: AudioDeviceID = 0
+        var rate = 0.0
+        guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &output),
+              output != 0 else { return nil }
+        _ = read(output, kAudioDevicePropertyNominalSampleRate, &rate)
+        return Self(device: output, rate: rate)
+    }
+}
+
+private final class PlaybackGraph {
+    let route: OutputRoute
+    let start: () -> Bool
+    let stop: () -> Bool
+    private let destroy: () -> Void
+
+    init(route: OutputRoute, start: @escaping () -> Bool, stop: @escaping () -> Bool,
+         destroy: @escaping () -> Void) {
+        self.route = route
+        self.start = start
+        self.stop = stop
+        self.destroy = destroy
+    }
+
+    deinit { destroy() }
 }
 
 private func read<T>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector,
@@ -95,7 +161,8 @@ private func streams(_ device: AudioDeviceID, _ scope: AudioObjectPropertyScope)
 }
 
 @available(macOS 14.2, *)
-private func install(on output: AudioDeviceID) -> (() -> Void)? {
+private func install(on route: OutputRoute) -> PlaybackGraph? {
+    let output = route.device
     var uidRef: Unmanaged<CFString>?
     guard read(output, kAudioDevicePropertyDeviceUID, &uidRef), let uidRef else { return nil }
     let uid = uidRef.takeRetainedValue() as String
@@ -118,7 +185,6 @@ private func install(on output: AudioDeviceID) -> (() -> Void)? {
     var proc: AudioDeviceIOProcID?
     func cleanup() {
         if let proc {
-            AudioDeviceStop(aggregate, proc)
             AudioDeviceDestroyIOProcID(aggregate, proc)
         }
         if aggregate != 0 { AudioHardwareDestroyAggregateDevice(aggregate) }
@@ -147,7 +213,8 @@ private func install(on output: AudioDeviceID) -> (() -> Void)? {
 
     // The tap is appended after any physical input streams. Never monitor the microphone.
     let inputCount = expectedInputs.count
-    var left = BassFilter(rate: format.mSampleRate)
+    let initial = BassFilter(rate: format.mSampleRate)
+    var left = initial
     var right = left
     let result = AudioDeviceCreateIOProcIDWithBlock(&proc, aggregate, nil) { _, input, _, output, _ in
         let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
@@ -162,9 +229,16 @@ private func install(on output: AudioDeviceID) -> (() -> Void)? {
             dst[2*i+1] = right.process(src[2*i+1])
         }
     }
-    guard result == noErr, let proc, AudioDeviceStart(aggregate, proc) == noErr else {
+    guard result == noErr, let proc else {
         cleanup()
         return nil
     }
-    return cleanup
+    return PlaybackGraph(route: route, start: {
+        // Clear the previous session's filter history before IO resumes.
+        left = initial
+        right = initial
+        return AudioDeviceStart(aggregate, proc) == noErr
+    }, stop: {
+        AudioDeviceStop(aggregate, proc) == noErr
+    }, destroy: cleanup)
 }

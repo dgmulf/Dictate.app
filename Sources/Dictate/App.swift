@@ -50,7 +50,16 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     private var timer: Timer?
     private var started = Date()
 
+    func configureMuffle(_ enabled: Bool) {
+        if enabled, #available(macOS 14.2, *) {
+            muffle.prepare()
+        } else {
+            muffle.discard()
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        configureMuffle(UserDefaults.standard.bool(forKey: "muffle"))
         UserDefaults.standard.register(defaults: ["useContext": true, "useOCR": true])
         // A menu-bar app has no default Edit menu to route keyboard shortcuts.
         let menu = NSMenu()
@@ -169,8 +178,20 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     }
 
     private func start() {
+        // Overlap playback startup with Keychain and Accessibility round trips.
+        // Only commit the session ID after validation so rejected starts ignore late warnings.
+        let id = UUID()
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "muffle"), #available(macOS 14.2, *) {
+            muffle.start { [weak self] message in
+                guard let self, self.current == id, self.state != .finishing else { return }
+                self.info = message
+            }
+        }
+
         guard AXIsProcessTrusted(), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
               let key = try? APIKeyStore.shared.read() else {
+            muffle.stop()
             info = "Finish setup before dictating."
             showSettings()
             return
@@ -178,12 +199,12 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         guard let (pid, field) = Accessibility.currentTarget(),
               pid != getpid(), !IsSecureEventInputEnabled(),
               field.map({ !Accessibility.secure($0) }) ?? true else {
+            muffle.stop()
             info = "Focus a non-secure text field first."
             NSSound.beep()
             return
         }
 
-        let id = UUID()
         current = id
         started = Date()
         info = ""
@@ -200,7 +221,6 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             Task { @MainActor in self?.updateIcon() }
         }
 
-        let defaults = UserDefaults.standard
         let automatic = defaults.bool(forKey: "automaticTurns")
         let useContext = defaults.bool(forKey: "useContext")
         let noVerbatim = defaults.bool(forKey: "noVerbatim")
@@ -232,12 +252,6 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             }
         }
         mic = recorder
-        if defaults.bool(forKey: "muffle"), #available(macOS 14.2, *) {
-            muffle.start { [weak self] message in
-                guard let self, self.current == id, self.state != .finishing else { return }
-                self.info = message
-            }
-        }
         recorder.start(deviceID: UserDefaults.standard.string(forKey: "microphone") ?? "")
         client.start(waitForTerms: useContext && !automatic)
 

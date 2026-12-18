@@ -65,6 +65,7 @@ struct SettingsView: View {
                     }
                     if #available(macOS 14.2, *) {
                         Toggle("Muffle playback while dictating", isOn: $muffle)
+                            .onChange(of: muffle) { _, enabled in app.configureMuffle(enabled) }
                         if muffle {
                             Text("Keeps the bass and beat. If filtering is unavailable, Dictate lowers the volume when possible.")
                                 .font(.caption).foregroundStyle(.secondary)
