@@ -21,6 +21,18 @@ private enum Credentials {
 }
 
 final class ScribeTests: XCTestCase {
+    @MainActor
+    func testNoVerbatimIsOptInForBothCommitStrategies() {
+        for automatic in [false, true] {
+            for enabled in [false, true] {
+                let url = Scribe.realtimeURL(automatic: automatic, noVerbatim: enabled)
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+                XCTAssertEqual(items?.first { $0.name == "no_verbatim" }?.value, enabled ? "true" : nil)
+                XCTAssertEqual(items?.first { $0.name == "commit_strategy" }?.value, automatic ? "turn_prediction" : "manual")
+            }
+        }
+    }
+
     func testDisposableKeychainEntry() throws {
         let store = APIKeyStore(service: "local.dictate.tests." + UUID().uuidString)
         defer { try? store.remove() }

@@ -75,10 +75,15 @@ final class Scribe {
     private var updates = [(terms: [String], late: Bool)]()
     var onAccepted: (([String], Bool) -> Void)?
 
-    init(key: String, automatic: Bool = true, report: @escaping (Event) -> Void) {
-        self.automatic = automatic
+    static func realtimeURL(automatic: Bool, noVerbatim: Bool) -> URL {
         let strategy = automatic ? "turn_prediction" : "manual"
         let url = URL(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v3_live&audio_format=pcm_16000&commit_strategy=\(strategy)")!
+        return noVerbatim ? url.appending(queryItems: [URLQueryItem(name: "no_verbatim", value: "true")]) : url
+    }
+
+    init(key: String, automatic: Bool = true, noVerbatim: Bool = false, report: @escaping (Event) -> Void) {
+        self.automatic = automatic
+        let url = Self.realtimeURL(automatic: automatic, noVerbatim: noVerbatim)
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue(key, forHTTPHeaderField: "xi-api-key")
         socket = session.webSocketTask(with: request)

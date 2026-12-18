@@ -196,7 +196,8 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         let defaults = UserDefaults.standard
         let automatic = defaults.bool(forKey: "automaticTurns")
         let useContext = defaults.bool(forKey: "useContext")
-        let client = Scribe(key: key, automatic: automatic) { [weak self] event in
+        let noVerbatim = defaults.bool(forKey: "noVerbatim")
+        let client = Scribe(key: key, automatic: automatic, noVerbatim: noVerbatim) { [weak self] event in
             guard let self, self.current == id else { return }
             switch event {
             case .connected:

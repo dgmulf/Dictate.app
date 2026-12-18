@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("useContext") private var context = true
     @AppStorage("useOCR") private var ocr = true
     @AppStorage("automaticTurns") private var automatic = false
+    @AppStorage("noVerbatim") private var noVerbatim = false
     @State private var devices = [AVCaptureDevice]()
     @State private var micAccess = false
     @State private var axAccess = false
@@ -61,6 +62,7 @@ struct SettingsView: View {
                         ForEach(Shortcut.allCases, id: \.rawValue) { Text($0.label).tag($0) }
                     }
                     Toggle("Paste each turn automatically", isOn: $automatic)
+                    Toggle("Remove filler words and false starts", isOn: $noVerbatim)
                     if !app.shortcutOK {
                         Text("Shortcut unavailable. Change it here or release it in the other app.")
                             .foregroundStyle(.orange)
