@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>local.dictate.scribe</string>
+    <key>CFBundleName</key>
+    <string>Dictate</string>
+    <key>CFBundleDisplayName</key>
+    <string>Dictate</string>
+    <key>CFBundleExecutable</key>
+    <string>Dictate</string>
+    <key>CFBundleIconFile</key>
+    <string>Dictate.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Dictate streams your microphone to ElevenLabs during dictation. Press the shortcut again to stop.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Dictate reads the focused window on this Mac to suggest keyterms to ElevenLabs.</string>
+    <key>NSPasteboardUsageDescription</key>
+    <string>Dictate restores your clipboard after pasting each completed turn.</string>
+</dict>
+</plist>

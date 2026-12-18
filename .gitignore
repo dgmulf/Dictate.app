@@ -1,0 +1,6 @@
+.env
+.env.*
+.build/
+Dictate.app/
+.DS_Store
+.swiftpm/

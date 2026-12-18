@@ -1,0 +1,25 @@
+# Dictate
+
+A local macOS 14+ menu bar app for ElevenLabs Scribe v3 Live. Build with Xcode's command line tools using `bash build.sh`. Open `Dictate.app` in the project root, not the SwiftPM executable. The build uses the sole valid Apple Development identity and stops rather than falling back to ad hoc signing. If there are multiple identities, set `SIGN_IDENTITY` to the desired certificate fingerprint from `security find-identity -v -p codesigning`. Switching identities can require granting permissions again.
+
+Copy `Dictate.app` to Applications and open it. Paste just the ElevenLabs API key in Settings and click Save. Dictate stores it in your Mac’s Keychain. You can replace or remove it from Settings. Only the opt-in live tests use the project’s `.env` or `ELEVENLABS_API_KEY` environment variable.
+
+## First Run
+
+Allow Microphone and Accessibility. Allow Screen Recording for OCR, then quit and reopen if requested. Select the input device and shortcut in Settings. If Option-Space is already assigned to another app, release it there or select another combination.
+
+Close Settings, focus an editable field, and press Option-Space. The red menu bar timer indicates an active session. By default, Dictate waits until you stop to paste once. Enable “Paste each turn automatically” in Settings to restore automatic turn prediction. Escape stops the session and discards unpasted speech without undoing earlier pastes. Press Option-Space again to stop the microphone and send the last buffered audio with a manual commit. Keep the target focused until the timer disappears. Secure fields and apps that block synthetic paste may not work.
+
+## Keyterm Monitor
+
+Choose Keyterm Monitor from the menu bar to see proposed and accepted words. The floating panel shows the last session until another starts. In paste-on-stop mode Dictate buffers up to 1.2 seconds of microphone audio locally while gathering terms. ElevenLabs may still split long recordings at about 36 seconds. Dictate joins those segments before pasting, but cannot guarantee punctuation across the split.
+
+## Context and Cost
+
+Dictate streams audio while it extracts terms from the starting window using Accessibility and Vision. It sends cumulative replacements via `update_keyterms`. [ElevenLabs keyterm updates](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/keyterm-prompting) do not retroactively change audio already awaiting a commit. Terms that arrive late may only help subsequent turns.
+
+Audio and selected words or short names go to ElevenLabs. The app does not save recordings, transcripts, or screenshots. Term filtering is best effort, not guaranteed redaction. Disable window context before dictating over sensitive content. Audio streaming uses credits, including pauses, and keyterms cost extra. Stop when finished.
+
+## Tests
+
+Run `swift test --disable-sandbox` for offline tests. To explicitly use credits on two short synthetic utterances, run `DICTATE_LIVE_TEST=1 swift test --disable-sandbox --filter ScribeTests.testLive`. Neither test suite records a microphone, captures a real window, or pastes into another app.

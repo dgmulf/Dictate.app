@@ -1,0 +1,265 @@
+import AVFoundation
+import Carbon.HIToolbox
+import SwiftUI
+
+@main
+@MainActor
+final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMenuDelegate {
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = DictateApp()
+        application.delegate = delegate
+        application.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { application.run() }
+    }
+
+    enum State: String {
+        case idle = "Ready"
+        case starting = "Connecting…"
+        case listening = "Listening"
+        case finishing = "Finishing…"
+    }
+
+    @Published private(set) var state = State.idle { didSet { updateIcon() } }
+    @Published private(set) var info = "" { didSet { updateIcon() } }
+    @Published private(set) var termCount = 0
+    @Published private(set) var segmentCount = 0
+    @Published private(set) var shortcutOK = false
+    @Published var shortcut = Shortcut(rawValue: UserDefaults.standard.integer(forKey: "shortcut")) ?? .option {
+        didSet {
+            UserDefaults.standard.set(shortcut.rawValue, forKey: "shortcut")
+            shortcutOK = hotKey.register(shortcut)
+            updateIcon()
+        }
+    }
+
+    private lazy var hotKey = HotKey { [weak self] in self?.toggle() }
+    private lazy var paste = PasteQueue { [weak self] in self?.info = $0 }
+    private var status: NSStatusItem!
+    private var settings: NSWindow?
+    private var monitor: NSPanel?
+    @Published private(set) var accepted = [String]()
+    @Published private(set) var proposed = [String]()
+    @Published private(set) var lateTerms = false
+    private var mic: Microphone?
+    private var scribe: Scribe?
+    private var context: Task<Void, Never>?
+    private var terms = Keyterms()
+    private var current = UUID()
+    private var timer: Timer?
+    private var started = Date()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: ["useContext": true, "useOCR": true])
+        // A menu-bar app has no default Edit menu to route keyboard shortcuts.
+        let menu = NSMenu()
+        let edit = NSMenu(title: "Edit")
+        menu.addItem(withTitle: "Dictate", action: nil, keyEquivalent: "").submenu = NSMenu(title: "Dictate")
+        menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        NSApp.mainMenu = menu
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.menu = NSMenu()
+        status.menu?.delegate = self
+        hotKey.cancel = { [weak self] in self?.cancelTurn() }
+        shortcutOK = hotKey.register(shortcut)
+        updateIcon()
+        if !UserDefaults.standard.bool(forKey: "opened") || !shortcutOK || !AXIsProcessTrusted() ||
+            AVCaptureDevice.authorizationStatus(for: .audio) != .authorized || (try? APIKeyStore.shared.read()) == nil {
+            showSettings()
+            UserDefaults.standard.set(true, forKey: "opened")
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return true
+    }
+
+    private func updateIcon() {
+        guard let button = status?.button else { return }
+        let active = state != .idle
+        let warning = !info.isEmpty || !shortcutOK
+        let icon = active ? (state == .finishing ? "ellipsis.circle" : "record.circle.fill") :
+            (warning ? "exclamationmark.triangle" : "waveform")
+        button.image = NSImage(systemSymbolName: icon, accessibilityDescription: "Dictate: " + state.rawValue)
+        button.contentTintColor = active ? .systemRed : nil
+        let seconds = Int(Date().timeIntervalSince(started))
+        button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        button.title = active ? String(format: " %d:%02d", seconds / 60, seconds % 60) : ""
+        button.toolTip = "Dictate · \(state.rawValue) · \(shortcut.label)" + (info.isEmpty ? "" : "\n" + info)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func item(_ label: String, _ action: Selector? = nil, _ key: String = "") {
+            let row = menu.addItem(withTitle: label, action: action, keyEquivalent: key)
+            row.target = self
+        }
+        item("Dictate  ·  " + state.rawValue)
+        if !info.isEmpty { item(info) }
+        if !shortcutOK { item("Shortcut unavailable. Choose another in Settings.") }
+        if state != .idle || segmentCount > 0 { item("\(segmentCount) segments  ·  \(termCount) keyterms") }
+        menu.addItem(.separator())
+        if state != .finishing {
+            item((state == .idle ? "Start Dictation" : "Stop Dictation") + "    " + shortcut.label, #selector(toggle))
+        }
+        if state != .idle { item("Cancel Dictation    Esc", #selector(cancelTurn)) }
+        item("Keyterm Monitor…", #selector(showMonitor))
+        item("Settings…", #selector(showSettings), ",")
+        menu.addItem(.separator())
+        item("Quit Dictate", #selector(quit), "q")
+    }
+
+    @objc private func cancelTurn() {
+        scribe?.cancel()
+    }
+
+    @objc private func showMonitor() {
+        if monitor == nil {
+            let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 410),
+                styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
+                backing: .buffered, defer: false)
+            panel.title = "Keyterm Monitor"
+            panel.isReleasedWhenClosed = false
+            panel.level = .floating
+            panel.hidesOnDeactivate = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            panel.contentView = NSHostingView(rootView: TermMonitor(app: self))
+            panel.center()
+            monitor = panel
+        }
+        monitor?.orderFrontRegardless()
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc func showSettings() {
+        if settings == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: self)))
+            window.title = "Dictate"
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.isReleasedWhenClosed = false
+            window.hidesOnDeactivate = false
+            window.center()
+            settings = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settings?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func toggle() {
+        switch state {
+        case .starting, .listening:
+            state = .finishing
+            context?.cancel()
+            mic?.stop()
+        case .finishing: break
+        case .idle: start()
+        }
+    }
+
+    private func start() {
+        guard AXIsProcessTrusted(), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+              let key = try? APIKeyStore.shared.read() else {
+            info = "Finish setup before dictating."
+            showSettings()
+            return
+        }
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != getpid(), !IsSecureEventInputEnabled(),
+              Accessibility.focused(pid).map({ !Accessibility.secure($0) }) ?? true else {
+            info = "Focus a non-secure text field first."
+            NSSound.beep()
+            return
+        }
+
+        let id = UUID()
+        current = id
+        started = Date()
+        info = ""
+        state = .starting
+        accepted = []
+        proposed = []
+        lateTerms = false
+        if !hotKey.watchEscape(true) { info = "Escape unavailable. Cancel from the menu." }
+        termCount = 0
+        segmentCount = 0
+        paste.resetSpacing()
+        terms = Keyterms()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.updateIcon() }
+        }
+
+        let defaults = UserDefaults.standard
+        let automatic = defaults.bool(forKey: "automaticTurns")
+        let useContext = defaults.bool(forKey: "useContext")
+        let client = Scribe(key: key, automatic: automatic) { [weak self] event in
+            guard let self, self.current == id else { return }
+            switch event {
+            case .connected:
+                if self.state == .starting { self.state = .listening }
+            case .segment(let text):
+                self.segmentCount += 1
+                self.paste.paste(text)
+            case .terms(let count): self.termCount = count
+            case .warning(let message): self.info = message
+            case .ended(let error): self.end(error)
+            }
+        }
+        client.onAccepted = { [weak self] list, late in
+            guard let self, self.current == id else { return }
+            self.accepted = list
+            self.lateTerms = late
+        }
+        scribe = client
+        let recorder = Microphone { [weak self] event in
+            guard let self, self.current == id else { return }
+            switch event {
+            case .chunk(let pcm): self.scribe?.audio(pcm)
+            case .tail(let tail): self.scribe?.finish(tail: tail)
+            case .failed(let error): self.scribe?.close(error)
+            }
+        }
+        mic = recorder
+        recorder.start(deviceID: UserDefaults.standard.string(forKey: "microphone") ?? "")
+        client.start(waitForTerms: useContext && !automatic)
+
+        guard useContext else { return }
+        let ocr = defaults.bool(forKey: "useOCR") && CGPreflightScreenCaptureAccess()
+        context = Task { [weak self] in
+            await WindowContext.extract(pid: pid, ocr: ocr) { [weak self] addition, warning in
+                guard let self, self.current == id, self.state != .finishing else { return }
+                if let warning { self.info = warning }
+                guard let addition else { return }
+                let old = self.terms.list
+                self.terms.merge(addition)
+                let updated = self.terms.list
+                if old != updated {
+                    self.proposed = updated
+                    self.scribe?.update(updated)
+                }
+            }
+            if self?.current == id { self?.scribe?.releaseAudio() }
+        }
+    }
+
+    private func end(_ error: String?) {
+        current = UUID()
+        _ = hotKey.watchEscape(false)
+        timer?.invalidate()
+        timer = nil
+        context?.cancel()
+        context = nil
+        terms = Keyterms()
+        mic?.stop()
+        mic = nil
+        scribe = nil
+        state = .idle
+        if let error {
+            info = error
+            NSSound.beep()
+        }
+    }
+}
