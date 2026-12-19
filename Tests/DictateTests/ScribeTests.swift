@@ -93,6 +93,9 @@ final class ScribeTests: XCTestCase {
         }
         let data = Data([1, 0, 2, 0])
         let message = try fields(.audio(data, commit: true))
+        XCTAssertNil(message["previous_text"])
+        let first = try fields(.audio(data, commit: true, previousText: "I think we should "))
+        XCTAssertEqual(first["previous_text"] as? String, "I think we should ")
         XCTAssertEqual(message["audio_base_64"] as? String, data.base64EncodedString())
         XCTAssertEqual(message["commit"] as? Bool, true)
         XCTAssertEqual(message["sample_rate"] as? Int, 16000)

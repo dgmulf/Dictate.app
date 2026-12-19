@@ -82,13 +82,13 @@ struct SettingsView: View {
                 }.disabled(app.state != .idle)
 
                 Section {
-                    Toggle("Extract keyterms from Accessibility", isOn: $context)
+                    Toggle("Use keyterms and text before the cursor", isOn: $context)
                     Toggle("Include selected text in other apps", isOn: $selections).disabled(!context)
                     Toggle("Also recognize text with on-device OCR", isOn: $ocr).disabled(!context)
                 } header: {
                     Text("Window context")
                 } footer: {
-                    Text("ElevenLabs receives audio and keyterms from the starting window and, if enabled, selections in other apps. Screenshots stay on this Mac. Keyterms cost extra.")
+                    Text("ElevenLabs receives audio. Window context adds up to 50 characters before the cursor and keyterms from the starting window and optional selections. Screenshots stay on this Mac. Keyterms cost extra.")
                 }.disabled(app.state != .idle)
 
                 Section {

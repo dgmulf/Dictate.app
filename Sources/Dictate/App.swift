@@ -41,6 +41,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     @Published private(set) var accepted = [String]()
     @Published private(set) var proposed = [String]()
     @Published private(set) var lateTerms = false
+    @Published private(set) var cursorContext: Accessibility.CursorContext?
     private let muffle = Muffle()
     private var mic: Microphone?
     private var scribe: Scribe?
@@ -253,7 +254,16 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         }
         mic = recorder
         recorder.start(deviceID: UserDefaults.standard.string(forKey: "microphone") ?? "")
-        client.start(waitForTerms: useContext && !automatic)
+        let capture: Accessibility.CursorContext = useContext
+            ? (field.map(Accessibility.cursorContext) ?? .noField) : .disabled
+        cursorContext = capture
+        var previousText: String?
+        if case .captured(let text) = capture { previousText = text }
+        client.onPreviousTextSent = { [weak self] text in
+            guard let self, self.current == id else { return }
+            self.cursorContext = .sent(text)
+        }
+        client.start(waitForTerms: useContext && !automatic, previousText: previousText)
 
         guard useContext else { return }
         let ocr = defaults.bool(forKey: "useOCR") && CGPreflightScreenCaptureAccess()

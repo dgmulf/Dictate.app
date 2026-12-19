@@ -44,6 +44,32 @@ enum Accessibility {
         return element(app, kAXFocusedUIElementAttribute)
     }
 
+    // AX offsets count UTF-16 units. Read a bounded range before the insertion
+    // point, then limit the result by Swift characters, not code units.
+    enum CursorContext {
+        case disabled, noField, unavailable, atStart
+        case captured(String), sent(String)
+    }
+
+    static func cursorContext(_ field: AXUIElement) -> CursorContext {
+        AXUIElementSetMessagingTimeout(field, 0.05)
+        guard !secure(field),
+              let range = value(field, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(range) == AXValueGetTypeID() else { return .unavailable }
+        var selection = CFRange()
+        guard AXValueGetValue(range as! AXValue, .cfRange, &selection),
+              selection.location >= 0 else { return .unavailable }
+        guard selection.location > 0 else { return .atStart }
+        let length = min(selection.location, 100)
+        var slice = CFRange(location: selection.location - length, length: length)
+        var result: CFTypeRef?
+        guard let parameter = AXValueCreate(.cfRange, &slice),
+              AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute as CFString,
+                                                        parameter, &result) == .success,
+              let text = result as? String, !text.isEmpty, text.utf16.count <= length else { return .unavailable }
+        return .captured(String(text.suffix(50)))
+    }
+
     static func selectedText(_ pid: pid_t) -> String? {
         guard let field = focused(pid) else { return nil }
         AXUIElementSetMessagingTimeout(field, 0.05)

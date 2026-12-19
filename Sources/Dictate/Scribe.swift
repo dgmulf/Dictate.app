@@ -2,17 +2,18 @@ import Foundation
 
 
 enum Frame: Encodable {
-    case audio(Data, commit: Bool)
+    case audio(Data, commit: Bool, previousText: String? = nil)
     case terms([String])
 
     private enum Keys: String, CodingKey {
-        case message_type, audio_base_64, sample_rate, commit, keyterms
+        case message_type, audio_base_64, sample_rate, commit, keyterms, previous_text
     }
 
     func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: Keys.self)
         switch self {
-        case .audio(let data, let commit):
+        case .audio(let data, let commit, let previousText):
+            try fields.encodeIfPresent(previousText, forKey: .previous_text)
             try fields.encode("input_audio_chunk", forKey: .message_type)
             try fields.encode(data, forKey: .audio_base_64)
             try fields.encode(16000, forKey: .sample_rate)
@@ -71,9 +72,11 @@ final class Scribe {
     private var transcript = TurnBuffer()
     private var holdingAudio = false
     private var sentAudio = false
+    private var previousText: String?
     private var bytesSinceCommit = 0
     private var updates = [(terms: [String], late: Bool)]()
     var onAccepted: (([String], Bool) -> Void)?
+    var onPreviousTextSent: ((String) -> Void)?
 
     static func realtimeURL(automatic: Bool, noVerbatim: Bool) -> URL {
         let strategy = automatic ? "turn_prediction" : "manual"
@@ -95,7 +98,8 @@ final class Scribe {
         pump()
     }
 
-    func start(waitForTerms: Bool = false) {
+    func start(waitForTerms: Bool = false, previousText: String? = nil) {
+        self.previousText = previousText
         // Keyterms sent after audio starts do not affect that first segment.
         if waitForTerms {
             holdingAudio = true
@@ -154,19 +158,24 @@ final class Scribe {
         guard ready, !sending, !closed, !queue.isEmpty else { return }
         if holdingAudio, case .audio = queue[0] { return }
         sending = true
-        let frame = queue.removeFirst()
+        var frame = queue.removeFirst()
         switch frame {
         case .terms(let list): updates.append((list, sentAudio))
-        case .audio(let pcm, _):
+        case .audio(let pcm, let commit, _):
+            if let previousText {
+                frame = .audio(pcm, commit: commit, previousText: previousText)
+                self.previousText = nil
+            }
+            if commit { finalSent = true }
             sentAudio = true
             bytesSinceCommit += pcm.count
         }
-        if case .audio(_, true) = frame { finalSent = true }
         Task {
             guard !closed else { return }
             do {
                 let bytes = try JSONEncoder().encode(frame)
                 try await socket.send(.string(String(decoding: bytes, as: UTF8.self)))
+                if case .audio(_, _, let text?) = frame { onPreviousTextSent?(text) }
                 sending = false
                 pump()
             } catch {

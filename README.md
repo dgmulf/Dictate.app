@@ -16,6 +16,8 @@ Choose Keyterm Monitor from the menu bar to see proposed and accepted words. The
 
 ## Context and Cost
 
+With window context enabled, Dictate sends ElevenLabs up to 50 characters immediately before the cursor or selection as `previous_text` on the first audio chunk. This text is sent verbatim, without keyterm filtering. Dictate skips it for secure fields or when Accessibility cannot read the range.
+
 Enable “Include selected text in other apps” under Window context to also extract keyterms from selections when dictation starts. This is off by default. Dictate checks each other regular app’s last focused control via Accessibility, including in hidden apps. Apps that don’t expose a selection or respond too slowly may be skipped. OCR stays limited to the starting window. Extracted terms from selections also go to ElevenLabs.
 
 Dictate streams audio while it extracts terms from the starting window using Accessibility and Vision. It sends cumulative replacements via `update_keyterms`. [ElevenLabs keyterm updates](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/keyterm-prompting) do not retroactively change audio already awaiting a commit. Terms that arrive late may only help subsequent turns.

@@ -22,6 +22,20 @@ struct TermMonitor: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if let context = app.cursorContext {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Cursor context · previous_text").font(.headline)
+                            switch context {
+                            case .disabled: Text("Window context is off.")
+                            case .noField: Text("No focused field found.")
+                            case .unavailable: Text("Accessibility couldn’t read the cursor position or preceding text.")
+                            case .atStart: Text("No text before the cursor.")
+                            case .captured(let text): preview(text, status: "Not sent")
+                            case .sent(let text): preview(text, status: "Sent with first audio chunk")
+                            }
+                        }
+                        Divider()
+                    }
                     if app.proposed != app.accepted {
                         group("Submitted · not confirmed", app.proposed)
                     }
@@ -34,6 +48,15 @@ struct TermMonitor: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }.padding(16).frame(minWidth: 260, minHeight: 220)
+    }
+
+    private func preview(_ text: String, status: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: text.debugDescription)
+                .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            Text("\(status) · \(text.count)/50 characters")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 
     private func group(_ label: String, _ terms: [String]) -> some View {
