@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var micAccess = false
     @State private var axAccess = false
     @State private var screenAccess = false
+    @State private var audioCaptureAccess = false
     @State private var hasKey = false
     @State private var draft = ""
     @State private var keyError: String?
@@ -24,6 +25,7 @@ struct SettingsView: View {
         micAccess = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         axAccess = AXIsProcessTrusted()
         screenAccess = CGPreflightScreenCaptureAccess()
+        audioCaptureAccess = muffle && Self.hasAudioCaptureAccess()
         do {
             hasKey = try APIKeyStore.shared.read() != nil
             keyError = nil
@@ -111,7 +113,9 @@ struct SettingsView: View {
                         refresh()
                     }
                     if muffle {
-                        Button("System Audio Recording · Muffle…") { privacy("ScreenCapture") }
+                        permission("System Audio Recording · Muffle", granted: audioCaptureAccess) {
+                            privacy("ScreenCapture")
+                        }
                     }
                     if context && ocr {
                         permission("Screen Recording · OCR", granted: screenAccess) {
@@ -144,6 +148,9 @@ struct SettingsView: View {
         }
         .frame(width: 470, height: 720)
         .onAppear { refresh() }
+        .onChange(of: muffle) { _, enabled in
+            audioCaptureAccess = enabled && Self.hasAudioCaptureAccess()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if (note.object as? NSWindow)?.title == "Dictate" { draft = "" }
         }
@@ -206,6 +213,20 @@ struct SettingsView: View {
                 Button("Allow…", action: action).buttonStyle(.bordered).controlSize(.small)
             }
         }
+    }
+
+    // Core Audio taps have a separate grant from OCR. Resolve the private
+    // read-only preflight dynamically so Settings still works if it disappears.
+    private static func hasAudioCaptureAccess() -> Bool {
+        guard let tcc = dlopen("/System/Library/PrivateFrameworks/TCC.framework/TCC", RTLD_LAZY) else {
+            return false
+        }
+        defer { dlclose(tcc) }
+        guard let symbol = dlsym(tcc, "TCCAccessPreflight"),
+              let service = dlsym(tcc, "kTCCServiceAudioCapture") else { return false }
+        typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+        let preflight = unsafeBitCast(symbol, to: Preflight.self)
+        return preflight(service.load(as: CFString.self), nil) == 0
     }
 
     private func privacy(_ pane: String) {
