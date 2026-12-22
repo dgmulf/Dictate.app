@@ -171,7 +171,9 @@ struct WindowContext {
     }
 
     func recognize() async throws -> String? {
+        try Task.checkCancellation()
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        try Task.checkCancellation()
         let candidates = content.windows.filter { window in
             guard window.owningApplication?.processID == pid, window.windowLayer == 0 else { return false }
             if let fallbackID { return window.windowID == fallbackID }
@@ -192,7 +194,9 @@ struct WindowContext {
         config.height = max(1, Int(match.frame.height * scale))
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
+        captureLog.notice("OCR screenshot requested")
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        captureLog.notice("OCR screenshot received")
         try Task.checkCancellation()
         return try Self.recognizeText(image)
     }
@@ -250,7 +254,7 @@ struct WindowContext {
             }
             if ocr {
                 group.addTask {
-                    if let words = try? await target.recognize() {
+                    if let words = try? await OCRGate.shared.run({ try await target.recognize() }) {
                         var terms = Keyterms()
                         terms.add(words)
                         if !Task.isCancelled { await deliver(terms, nil) }

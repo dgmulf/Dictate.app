@@ -46,6 +46,8 @@ final class Muffle {
         queue.async { [self] in
             guard restore == nil, let route = OutputRoute.current() else { return }
             let reused = graph?.route == route
+            captureLog.notice("Muffle starting")
+            defer { captureLog.notice("Muffle start returned") }
             prepare(route)
             if activate() { return }
             // A stopped aggregate can become invalid after sleep or a device reset.
@@ -74,8 +76,11 @@ final class Muffle {
 
     func stop() {
         queue.async { [self] in
-            restore?()
-            restore = nil
+            guard let restore = self.restore else { return }
+            captureLog.notice("Muffle stopping")
+            restore()
+            captureLog.notice("Muffle stop returned")
+            self.restore = nil
         }
     }
 

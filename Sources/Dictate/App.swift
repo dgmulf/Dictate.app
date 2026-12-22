@@ -173,7 +173,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             muffle.stop()
             context?.cancel()
             mic?.stop()
-        case .finishing: break
+        case .finishing: captureLog.notice("Toggle ignored during teardown")
         case .idle: start()
         }
     }
@@ -207,6 +207,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         }
 
         current = id
+        captureLog.notice("Dictation starting")
         started = Date()
         info = ""
         state = .starting
@@ -244,7 +245,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             self.lateTerms = late
         }
         scribe = client
-        let recorder = Microphone { [weak self] event in
+        let recorder = Microphone(automatic: automatic) { [weak self] event in
             guard let self, self.current == id else { return }
             switch event {
             case .chunk(let pcm): self.scribe?.audio(pcm)
@@ -286,6 +287,8 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     }
 
     private func end(_ error: String?) {
+        state = .finishing
+        captureLog.notice("Dictation ending")
         muffle.stop()
         current = UUID()
         _ = hotKey.watchEscape(false)
@@ -294,10 +297,18 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         context?.cancel()
         context = nil
         terms = Keyterms()
-        mic?.stop()
-        mic = nil
         scribe = nil
-        state = .idle
+        // The final transcript can arrive before capture.stopRunning returns.
+        // Keep the hotkey gated until the recorder's queue has drained.
+        if let mic {
+            mic.stop { [weak self] in
+                self?.mic = nil
+                self?.state = .idle
+                captureLog.notice("Dictation ready")
+            }
+        } else {
+            state = .idle
+        }
         if let error {
             info = error
             NSSound.beep()

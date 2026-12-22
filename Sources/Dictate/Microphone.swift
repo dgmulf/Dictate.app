@@ -31,16 +31,21 @@ final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
                                          mediaType: .audio, position: .unspecified).devices
     }
 
-    private let queue = DispatchQueue(label: "Dictate.Microphone", qos: .userInitiated)
+    private let queue: DispatchQueue
     private let capture = AVCaptureSession()
     private let output = AVCaptureAudioDataOutput()
     private let report: @MainActor (Event) -> Void
     private var buffer = PCMBuffer()
+    private var gate: SilenceGate
     private var active = false
     private var lastBuffer = Date()
     private var watchdog: DispatchSourceTimer?
 
-    init(report: @escaping @MainActor (Event) -> Void) {
+    init(automatic: Bool,
+         queue: DispatchQueue = DispatchQueue(label: "Dictate.Microphone", qos: .userInitiated),
+         report: @escaping @MainActor (Event) -> Void) {
+        self.queue = queue
+        gate = SilenceGate(automatic: automatic)
         self.report = report
     }
 
@@ -69,7 +74,9 @@ final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
                 guard capture.canAddOutput(output) else { return send(.failed("Cannot configure microphone.")) }
                 capture.addOutput(output)
                 output.setSampleBufferDelegate(self, queue: queue)
+                captureLog.notice("Microphone starting")
                 capture.startRunning()
+                captureLog.notice("Microphone start returned")
                 active = true
                 lastBuffer = Date()
                 let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -87,15 +94,23 @@ final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         }
     }
 
-    func stop() {
+    // Queue completion even for redundant stops: cancellation or a network
+    // error can arrive while a previous stopRunning() is still in progress.
+    func stop(completion: (@MainActor () -> Void)? = nil) {
         queue.async { [self] in
+            defer {
+                if let completion { DispatchQueue.main.async { completion() } }
+            }
             guard active else { return }
+            captureLog.notice("Microphone stopping")
             active = false
             watchdog?.cancel()
             watchdog = nil
             output.setSampleBufferDelegate(nil, queue: nil)
+            gate.flush { send(.chunk($0)) }
             send(.tail(buffer.flush()))
             capture.stopRunning()
+            captureLog.notice("Microphone stopped")
         }
     }
 
@@ -118,6 +133,8 @@ final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         }
         guard status == noErr else { return }
         lastBuffer = Date()
-        buffer.append(bytes) { send(.chunk($0)) }
+        buffer.append(bytes) { chunk in
+            gate.push(chunk) { send(.chunk($0)) }
+        }
     }
 }
