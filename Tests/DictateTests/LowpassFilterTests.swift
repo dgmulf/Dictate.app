@@ -1,7 +1,7 @@
 import XCTest
 @testable import Dictate
 
-final class MuffleTests: XCTestCase {
+final class LowpassFilterTests: XCTestCase {
     func testBassSurvivesWhileSpeechAndTrebleRecede() {
         for rate in [44100.0, 48000, 96000] {
             func gain(_ frequency: Double) -> Double {

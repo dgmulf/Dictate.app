@@ -3,13 +3,13 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var app: DictateApp
-    @AppStorage("muffle") private var muffle = false
+    @AppStorage("lowpassFilter") private var lowpassFilter = true
     @AppStorage("microphone") private var microphone = ""
     @AppStorage("useContext") private var context = true
     @AppStorage("useOCR") private var ocr = true
     @AppStorage("useBackgroundSelections") private var selections = false
     @AppStorage("automaticTurns") private var automatic = false
-    @AppStorage("noVerbatim") private var noVerbatim = false
+    @AppStorage("noVerbatim") private var noVerbatim = true
     @State private var devices = [AVCaptureDevice]()
     @State private var micAccess = false
     @State private var axAccess = false
@@ -25,7 +25,9 @@ struct SettingsView: View {
         micAccess = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         axAccess = AXIsProcessTrusted()
         screenAccess = CGPreflightScreenCaptureAccess()
-        audioCaptureAccess = muffle && Self.hasAudioCaptureAccess()
+        if #available(macOS 14.2, *) {
+            audioCaptureAccess = lowpassFilter && Self.hasAudioCaptureAccess()
+        }
         do {
             hasKey = try APIKeyStore.shared.read() != nil
             keyError = nil
@@ -66,10 +68,10 @@ struct SettingsView: View {
                         ForEach(Shortcut.allCases, id: \.rawValue) { Text($0.label).tag($0) }
                     }
                     if #available(macOS 14.2, *) {
-                        Toggle("Muffle playback while dictating", isOn: $muffle)
-                            .onChange(of: muffle) { _, enabled in app.configureMuffle(enabled) }
-                        if muffle {
-                            Text("Keeps the bass and beat. If filtering is unavailable, Dictate lowers the volume when possible.")
+                        Toggle("Lowpass filter", isOn: $lowpassFilter)
+                            .onChange(of: lowpassFilter) { _, enabled in app.configureLowpassFilter(enabled) }
+                        if lowpassFilter {
+                            Text("Filters playback during dictation while keeping the bass audible. If filtering is unavailable, Dictate lowers the volume when possible.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -112,8 +114,8 @@ struct SettingsView: View {
                         }
                         refresh()
                     }
-                    if muffle {
-                        permission("System Audio Recording · Muffle", granted: audioCaptureAccess) {
+                    if lowpassFilter, #available(macOS 14.2, *) {
+                        permission("System Audio Recording · Lowpass filter", granted: audioCaptureAccess) {
                             privacy("ScreenCapture")
                         }
                     }
@@ -148,7 +150,7 @@ struct SettingsView: View {
         }
         .frame(width: 470, height: 720)
         .onAppear { refresh() }
-        .onChange(of: muffle) { _, enabled in
+        .onChange(of: lowpassFilter) { _, enabled in
             audioCaptureAccess = enabled && Self.hasAudioCaptureAccess()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in

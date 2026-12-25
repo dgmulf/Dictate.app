@@ -19,9 +19,9 @@ struct BassFilter {
     }
 }
 
-final class Muffle {
+final class LowpassFilter {
     // Only this queue owns the graph. A prepared graph has no running IO.
-    private let queue = DispatchQueue(label: "Dictate.Muffle", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "Dictate.LowpassFilter", qos: .userInitiated)
     private var graph: PlaybackGraph?
     private var restore: (() -> Void)?
 
@@ -46,8 +46,8 @@ final class Muffle {
         queue.async { [self] in
             guard restore == nil, let route = OutputRoute.current() else { return }
             let reused = graph?.route == route
-            captureLog.notice("Muffle starting")
-            defer { captureLog.notice("Muffle start returned") }
+            captureLog.notice("Lowpass filter starting")
+            defer { captureLog.notice("Lowpass filter start returned") }
             prepare(route)
             if activate() { return }
             // A stopped aggregate can become invalid after sleep or a device reset.
@@ -58,7 +58,7 @@ final class Muffle {
             restore = lower(route.device)
             let status = restore == nil ? "Playback unchanged." : "Volume lowered."
             DispatchQueue.main.async {
-                warning("Muffle unavailable. \(status) Check System Audio Recording permission.")
+                warning("Lowpass filter unavailable. \(status) Check System Audio Recording permission.")
             }
         }
     }
@@ -77,9 +77,9 @@ final class Muffle {
     func stop() {
         queue.async { [self] in
             guard let restore = self.restore else { return }
-            captureLog.notice("Muffle stopping")
+            captureLog.notice("Lowpass filter stopping")
             restore()
-            captureLog.notice("Muffle stop returned")
+            captureLog.notice("Lowpass filter stop returned")
             self.restore = nil
         }
     }
@@ -181,7 +181,7 @@ private func install(on route: OutputRoute) -> PlaybackGraph? {
 
     // Restrict the tap to this output so a route change cannot send sound to the old device.
     let description = CATapDescription(excludingProcesses: [own], deviceUID: uid, stream: 0)
-    description.name = "Dictate Muffle"
+    description.name = "Dictate Lowpass filter"
     description.isPrivate = true
     description.muteBehavior = .mutedWhenTapped
     var tap: AudioObjectID = 0
@@ -197,7 +197,7 @@ private func install(on route: OutputRoute) -> PlaybackGraph? {
     }
 
     let config: [String: Any] = [
-        kAudioAggregateDeviceNameKey: "Dictate Muffle",
+        kAudioAggregateDeviceNameKey: "Dictate Lowpass filter",
         kAudioAggregateDeviceUIDKey: UUID().uuidString,
         kAudioAggregateDeviceIsPrivateKey: true,
         kAudioAggregateDeviceMainSubDeviceKey: uid,

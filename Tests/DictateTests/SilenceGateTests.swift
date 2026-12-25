@@ -19,7 +19,7 @@ final class SilenceGateTests: XCTestCase {
         return result
     }
 
-    func testMuffledPlaybackDoesNotHoldGateOpen() {
+    func testFilteredPlaybackDoesNotHoldGateOpen() {
         var filter = BassFilter(rate: 16000)
         let music = pcm { t in
             let bass = 0.4 * sin(100 * t) + 0.25 * sin(250 * t)

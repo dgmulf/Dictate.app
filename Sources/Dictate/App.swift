@@ -42,7 +42,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     @Published private(set) var proposed = [String]()
     @Published private(set) var lateTerms = false
     @Published private(set) var cursorContext: Accessibility.CursorContext?
-    private let muffle = Muffle()
+    private let lowpassFilter = LowpassFilter()
     private var mic: Microphone?
     private var scribe: Scribe?
     private var context: Task<Void, Never>?
@@ -51,17 +51,24 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     private var timer: Timer?
     private var started = Date()
 
-    func configureMuffle(_ enabled: Bool) {
+    func configureLowpassFilter(_ enabled: Bool) {
         if enabled, #available(macOS 14.2, *) {
-            muffle.prepare()
+            lowpassFilter.prepare()
         } else {
-            muffle.discard()
+            lowpassFilter.discard()
         }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        configureMuffle(UserDefaults.standard.bool(forKey: "muffle"))
-        UserDefaults.standard.register(defaults: ["useContext": true, "useOCR": true])
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "lowpassFilter") == nil,
+           let previous = defaults.object(forKey: "muffle") as? Bool {
+            defaults.set(previous, forKey: "lowpassFilter")
+        }
+        defaults.register(defaults: [
+            "lowpassFilter": true, "noVerbatim": true, "useContext": true, "useOCR": true
+        ])
+        configureLowpassFilter(defaults.bool(forKey: "lowpassFilter"))
         // A menu-bar app has no default Edit menu to route keyboard shortcuts.
         let menu = NSMenu()
         let edit = NSMenu(title: "Edit")
@@ -125,7 +132,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     }
 
     @objc private func cancelTurn() {
-        muffle.stop()
+        lowpassFilter.stop()
         scribe?.cancel()
     }
 
@@ -147,7 +154,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        muffle.shutdown()
+        lowpassFilter.shutdown()
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
@@ -170,7 +177,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         switch state {
         case .starting, .listening:
             state = .finishing
-            muffle.stop()
+            lowpassFilter.stop()
             context?.cancel()
             mic?.stop()
         case .finishing: captureLog.notice("Toggle ignored during teardown")
@@ -183,8 +190,8 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         // Only commit the session ID after validation so rejected starts ignore late warnings.
         let id = UUID()
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "muffle"), #available(macOS 14.2, *) {
-            muffle.start { [weak self] message in
+        if defaults.bool(forKey: "lowpassFilter"), #available(macOS 14.2, *) {
+            lowpassFilter.start { [weak self] message in
                 guard let self, self.current == id, self.state != .finishing else { return }
                 self.info = message
             }
@@ -192,7 +199,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
 
         guard AXIsProcessTrusted(), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
               let key = try? APIKeyStore.shared.read() else {
-            muffle.stop()
+            lowpassFilter.stop()
             info = "Finish setup before dictating."
             showSettings()
             return
@@ -200,7 +207,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         guard let (pid, field) = Accessibility.currentTarget(),
               pid != getpid(), !IsSecureEventInputEnabled(),
               field.map({ !Accessibility.secure($0) }) ?? true else {
-            muffle.stop()
+            lowpassFilter.stop()
             info = "Focus a non-secure text field first."
             NSSound.beep()
             return
@@ -289,7 +296,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
     private func end(_ error: String?) {
         state = .finishing
         captureLog.notice("Dictation ending")
-        muffle.stop()
+        lowpassFilter.stop()
         current = UUID()
         _ = hotKey.watchEscape(false)
         timer?.invalidate()

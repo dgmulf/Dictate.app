@@ -22,7 +22,7 @@ private enum Credentials {
 
 final class ScribeTests: XCTestCase {
     @MainActor
-    func testNoVerbatimIsOptInForBothCommitStrategies() {
+    func testNoVerbatimFollowsSettingForBothCommitStrategies() {
         for automatic in [false, true] {
             for enabled in [false, true] {
                 let url = Scribe.realtimeURL(automatic: automatic, noVerbatim: enabled)

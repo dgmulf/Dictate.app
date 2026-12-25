@@ -43,7 +43,7 @@ struct SilenceGate {
 }
 
 private struct SpeechBandDetector {
-    // Sixth-order Butterworth high-pass, well above Muffle's 280 Hz cutoff.
+    // Sixth-order Butterworth high-pass, well above the lowpass filter's 280 Hz cutoff.
     private var lowQ = HighPass(q: 0.517638)
     private var midQ = HighPass(q: 0.707107)
     private var highQ = HighPass(q: 1.931852)
