@@ -18,6 +18,23 @@ struct Keyterms {
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     private var scores: [String: (spelling: String, rank: Int)] = [:]
+    private var personal = [String]()
+    private var reserved = Set<String>()
+    private var remainingBytes = 1000
+    private(set) var skipped = 0
+
+    init(dictionary: String = "") {
+        for line in dictionary.split(whereSeparator: \.isNewline) {
+            let term = line.trimmingCharacters(in: .whitespaces)
+            guard !term.isEmpty, reserved.insert(term.lowercased()).inserted else { continue }
+            guard personal.count < 50, term.count <= 36, term.utf8.count <= remainingBytes else {
+                skipped += 1
+                continue
+            }
+            personal.append(term)
+            remainingBytes -= term.utf8.count
+        }
+    }
 
     mutating func add(_ raw: String) {
         // Never submit full window text. Skip entire lines with common credential markers.
@@ -78,12 +95,13 @@ struct Keyterms {
             return $0.spelling < $1.spelling
         }
         var result = [String]()
-        var budget = 1000
+        var budget = remainingBytes
         for candidate in sorted where candidate.spelling.utf8.count <= budget {
+            if result.count + personal.count == 50 { break }
+            guard !reserved.contains(candidate.spelling.lowercased()) else { continue }
             result.append(candidate.spelling)
             budget -= candidate.spelling.utf8.count
-            if result.count == 50 { break }
         }
-        return result
+        return result + personal
     }
 }

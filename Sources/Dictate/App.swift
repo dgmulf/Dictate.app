@@ -219,13 +219,13 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
         info = ""
         state = .starting
         accepted = []
-        proposed = []
+        terms = Keyterms(dictionary: defaults.string(forKey: "userKeyterms") ?? "")
+        proposed = terms.list
         lateTerms = false
         if !hotKey.watchEscape(true) { info = "Escape unavailable. Cancel from the menu." }
         termCount = 0
         segmentCount = 0
         paste.resetSpacing()
-        terms = Keyterms()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.updateIcon() }
         }
@@ -272,6 +272,7 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
             self.cursorContext = .sent(text)
         }
         client.start(waitForTerms: useContext && !automatic, previousText: previousText)
+        if !proposed.isEmpty { client.update(proposed) }
 
         guard useContext else { return }
         let ocr = defaults.bool(forKey: "useOCR") && CGPreflightScreenCaptureAccess()
@@ -281,10 +282,9 @@ final class DictateApp: NSObject, NSApplicationDelegate, ObservableObject, NSMen
                 guard let self, self.current == id, self.state != .finishing else { return }
                 if let warning { self.info = warning }
                 guard let addition else { return }
-                let old = self.terms.list
                 self.terms.merge(addition)
                 let updated = self.terms.list
-                if old != updated {
+                if self.proposed != updated {
                     self.proposed = updated
                     self.scribe?.update(updated)
                 }
