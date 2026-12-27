@@ -3,6 +3,32 @@ import XCTest
 @testable import Dictate
 
 final class LocalTests: XCTestCase {
+    func testDictionarySurvivesContextUpdates() {
+        var terms = Keyterms(dictionary: "  Raycast \n\nNew York\nraycast\nC++")
+        let personal = ["Raycast", "New York", "C++"]
+        XCTAssertEqual(terms.list, personal)
+        var context = Keyterms()
+        context.add("RAYCAST SwiftUI")
+        terms.merge(context)
+        XCTAssertEqual(terms.list, ["SwiftUI"] + personal)
+        terms.add("AppKit")
+        XCTAssertEqual(Array(terms.list.suffix(3)), personal)
+    }
+
+    func testDictionaryReservesCountAndBytes() {
+        let names = (0..<51).map { "Project\($0)" }
+        var terms = Keyterms(dictionary: names.joined(separator: "\n"))
+        terms.add("SwiftUI")
+        XCTAssertEqual(terms.list, Array(names.prefix(50)))
+        XCTAssertEqual(terms.skipped, 1)
+
+        let large = (10..<51).map { String(repeating: "界", count: 8) + String($0) }
+        var limited = Keyterms(dictionary: large.joined(separator: "\n"))
+        limited.add("LongContextName")
+        XCTAssertEqual(limited.list, Array(large.prefix(38)))
+        XCTAssertEqual(limited.skipped, 3)
+    }
+
     func testFocusedPanelOverridesFrontmostApp() throws {
         let panel = AXUIElementCreateApplication(getpid())
         let target = try XCTUnwrap(Accessibility.target(field: panel, frontmost: getpid() + 1))

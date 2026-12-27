@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("muffle") private var muffle = false
     @AppStorage("microphone") private var microphone = ""
     @AppStorage("useContext") private var context = true
+    @AppStorage("userKeyterms") private var userKeyterms = ""
     @AppStorage("useOCR") private var ocr = true
     @AppStorage("useBackgroundSelections") private var selections = false
     @AppStorage("automaticTurns") private var automatic = false
@@ -84,13 +85,31 @@ struct SettingsView: View {
                 }.disabled(app.state != .idle)
 
                 Section {
-                    Toggle("Use keyterms and text before the cursor", isOn: $context)
+                    Toggle("Use window keyterms and text before the cursor", isOn: $context)
                     Toggle("Include selected text in other apps", isOn: $selections).disabled(!context)
                     Toggle("Also recognize text with on-device OCR", isOn: $ocr).disabled(!context)
                 } header: {
                     Text("Window context")
                 } footer: {
                     Text("ElevenLabs receives audio. Window context adds up to 50 characters before the cursor and keyterms from the starting window and optional selections. Screenshots stay on this Mac. Keyterms cost extra.")
+                }.disabled(app.state != .idle)
+
+                Section {
+                    TextEditor(text: $userKeyterms)
+                        .autocorrectionDisabled()
+                        .frame(height: 110)
+                        .accessibilityLabel("Keyterm dictionary")
+                } header: {
+                    Text("Keyterm dictionary")
+                } footer: {
+                    let skipped = Keyterms(dictionary: userKeyterms).skipped
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Enter one word or phrase per line. Dictate sends these to ElevenLabs every session, even with window context off. Dictionary entries take priority over window terms.")
+                        if skipped > 0 {
+                            Text("Skipped \(skipped) entries. Limit: 36 characters per entry, 50 entries and 1,000 UTF-8 bytes total.")
+                                .foregroundStyle(.orange)
+                        }
+                    }
                 }.disabled(app.state != .idle)
 
                 Section {
