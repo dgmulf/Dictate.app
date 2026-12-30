@@ -1,10 +1,20 @@
 # Dictate
 
-A local macOS 14+ menu bar app for ElevenLabs Scribe v3 Live. Build with Xcode's command line tools using `bash build.sh`. Open `Dictate.app` in the project root, not the SwiftPM executable. The build uses the sole valid Apple Development identity and stops rather than falling back to ad hoc signing. If there are multiple identities, set `SIGN_IDENTITY` to the desired certificate fingerprint from `security find-identity -v -p codesigning`. Switching identities can require granting permissions again.
+A macOS 14+ menu bar app for dictation with ElevenLabs Scribe v3 Live.
 
-Copy `Dictate.app` to Applications and open it. Paste just the ElevenLabs API key in Settings and click Save. Dictate stores it in your Mac’s Keychain. You can replace or remove it from Settings. Only the opt-in live tests use the project’s `.env` or `ELEVENLABS_API_KEY` environment variable.
+<img src="docs/settings.png" alt="Dictate Settings showing microphone, shortcut, dictation, and window context options" width="470">
+
+## Installation
+
+The [v0.1.0 preview](https://github.com/dgmulf/Dictate.app/releases/tag/v0.1.0) is for Apple silicon. It’s signed for development, not notarized, so Gatekeeper may block it. See [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445) or build from source.
+
+To build locally, install Xcode’s command line tools and run `bash build.sh`. The script creates `Dictate.app` in the project root. Copy it to Applications and open it there, or run the bundle in place. Don’t run the bare SwiftPM executable.
+
+The script automatically selects a signing identity only if it finds exactly one valid Apple Development identity. If you have several, run `security find-identity -v -p codesigning` and use `SIGN_IDENTITY="<fingerprint>" bash build.sh` to choose one. If you have none, create one in Xcode. The script doesn’t fall back to ad hoc signing. Switching identities can require granting permissions again.
 
 ## First Run
+
+Paste just the ElevenLabs API key in Settings and click Save. Dictate stores it in your Mac’s Keychain. You can replace or remove it from Settings. Only the opt-in live tests use the project’s `.env` or `ELEVENLABS_API_KEY` environment variable.
 
 Allow Microphone and Accessibility. Allow Screen Recording for OCR, then quit and reopen if requested. Select the input device and shortcut in Settings. If Option-Space is already assigned to another app, release it there or select another combination.
 
