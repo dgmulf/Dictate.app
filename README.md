@@ -6,7 +6,7 @@ A macOS 14+ menu bar app for dictation with ElevenLabs Scribe v3 Live.
 
 ## Installation
 
-The [v0.1.0 preview](https://github.com/dgmulf/Dictate.app/releases/tag/v0.1.0) is for Apple silicon. It’s signed for development, not notarized, so Gatekeeper may block it. See [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445) or build from source.
+The [v0.2.0 preview](https://github.com/dgmulf/Dictate.app/releases/tag/v0.2.0) is for Apple silicon. It’s signed for development, not notarized, so Gatekeeper may block it. See [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445) or build from source.
 
 To build locally, install Xcode’s command line tools and run `bash build.sh`. The script creates `Dictate.app` in the project root. Copy it to Applications and open it there, or run the bundle in place. Don’t run the bare SwiftPM executable.
 
